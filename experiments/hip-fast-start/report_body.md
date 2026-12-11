@@ -67,7 +67,7 @@ Notes on each:
 
 - **Clock.** The calibration interval is now however long the runtime has been loaded when a signal wait first needs the clock, normally several milliseconds, so accuracy is not worse. If the clock is used within 1 ms of loading it spins for the remainder, as before.
 - **NPU.** The AIE agent is still discovered and listed, with the same name, pools and queue limits. A failure to create the device heap now fails the AIE operation that needed it, instead of failing `hsa_init()` for every agent. The NPU stays suspended while HIP programs run, which also matters on battery.
-- **Blit cache.** The key covers the kernel source, the build options, the target ISA and the identity (path, size, modification time) of the runtime and Comgr libraries, so installing a different build invalidates it. An entry is used only if it is a regular file owned by the caller that nobody else can write, in a directory with the same properties, with a matching header, size and checksum. An entry that fails to load is removed and the program is built from source as before. `ROC_BLIT_PROGRAM_CACHE=0` turns it off.
+- **Blit cache.** The key covers the kernel source, the build options, the target ISA and the identity (path, size, modification time) of the runtime and Comgr libraries, so installing a different build invalidates it. An entry is used only if it is a regular file owned by the caller that nobody else can write, in a directory with the same properties, with a matching header, size and checksum. An entry that fails to load is removed and the program is built from source as before. `ROC_BLIT_PROGRAM_CACHE=0` turns it off. Entries left behind by a replaced library build are not pruned; each is 55 KB.
 
 ## Validation
 
