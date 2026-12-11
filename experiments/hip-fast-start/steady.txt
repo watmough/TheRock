@@ -1,0 +1,24 @@
+[device] AMD Radeon 8060S Graphics gfx1151  devices=1  mem free/total = 62.5/62.5 GiB
+[alloc] size : hipMalloc / first-touch fill kernel / second fill / hipFree | hipHostMalloc / hipHostFree (ms)
+     4K :     0.092 /    15.922 /     0.033 /     0.016 |     0.015 /     0.003
+     1M :     0.003 /     0.040 /     0.033 /     0.001 |     0.032 /     0.001
+    64M :     2.412 /     0.701 /     0.354 /     0.143 |    10.897 /     3.231
+     1G :    43.014 /     5.296 /     4.311 /     1.032 |   161.281 /   107.265
+     4G :   162.799 /    18.164 /    17.327 /     5.553 |   642.905 /   387.892
+[memcpy] size : host memcpy | H2D pageable | H2D pinned | D2H pageable | D2H pinned | D2D   (median; ms and GB/s)
+     4K :     0.000 ms  136.3 |     0.008 ms    0.5 |     0.006 ms    0.7 |     0.006 ms    0.7 |     0.006 ms    0.7 |     0.008 ms    0.5 |
+    64K :     0.000 ms  136.2 |     0.010 ms    6.7 |     0.005 ms   12.4 |     0.007 ms    8.9 |     0.005 ms   12.2 |     0.008 ms    7.8 |
+     1M :     0.015 ms   67.9 |     0.042 ms   24.7 |     0.016 ms   65.5 |     0.036 ms   29.4 |     0.017 ms   60.2 |     0.011 ms   99.4 |
+    16M :     0.399 ms   42.0 |     0.532 ms   31.6 |     0.198 ms   84.8 |     0.625 ms   26.8 |     0.187 ms   89.6 |     0.065 ms  258.1 |
+   256M :    11.475 ms   23.4 |    10.765 ms   24.9 |     3.332 ms   80.6 |    19.685 ms   13.6 |     3.842 ms   69.9 |     2.250 ms  119.3 |
+     1G :    41.655 ms   25.8 |    42.135 ms   25.5 |    13.230 ms   81.2 |    76.629 ms   14.0 |    16.286 ms   65.9 |     9.275 ms  115.8 |
+[launch] empty kernel launch+sync round trip: p50 6.9 us  p90 7.4 us  p99 8.0 us  (cpu/wall 1.01)
+[launch] 2000 async launches: enqueue 0.78 us each, drained after 1.78 us each
+[launch] first launch on a new stream 0.056 ms
+[wait] 503 ms kernel: process CPU time while waiting 502.1 ms (100% of one core)
+[zerocopy] host read of hipMalloc memory: works, correct value
+[zerocopy] host sum over 256M of device memory: 38.53 ms (7.0 GB/s) sum ok=1
+[zerocopy] kernel on hipHostMalloc memory: alloc 39.82 ms, fill 2.56 / 1.69 ms, host sees 4 (expect 4)
+[zerocopy] same kernel on hipMalloc memory: 1.09 ms
+[zerocopy] hipHostRegister 256M of malloc memory: register 2.94 ms, kernel fill 2.65 ms, unregister 0.01 ms, host sees 6 (expect 6)
+[zerocopy] for comparison hipMemcpy H2D 256M pageable: 11.03 ms
