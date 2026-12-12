@@ -28,7 +28,7 @@ The four chart segments are: before `main()`, `hipInit`, then everything up to t
 
 - AMD Ryzen AI Max+ 395, Radeon 8060S (gfx1151, 62.5 GiB of GTT), NPU "RyzenAI-npu5" (aie2p, amdxdna driver), 125 GiB RAM, Fedora 42, kernel 6.19.14.
 - Upstream baseline: the ROCm 10.4.0 CI build of 11 December 2026 (TheRock `ed701ce7`, which pins rocm-systems `be2d0cfbda` of 10 December), installed with `install_rocm_from_artifacts.py`.
-- Patched: ROCR and CLR built from rocm-systems branch `fast-start` (three commits on `be2d0cfbda`), `RelWithDebInfo`, loaded in front of the same SDK. An unmodified build from the same source reproduces the SDK's numbers, so the comparison is between like and like.
+- Patched: ROCR and CLR built from rocm-systems branch `fast-start` (six commits on `be2d0cfbda`: the three changes and a follow-up fix to each), `RelWithDebInfo`, loaded in front of the same SDK. An unmodified build from the same source reproduces the SDK's numbers, so the comparison is between like and like.
 
 ## How it was measured
 
@@ -55,30 +55,49 @@ Evidence for each is in the commit messages and can be reproduced with `strace -
 
 ## The patches
 
-Branch `fast-start` of rocm-systems, in the worktree `~/Development/rocm-systems-fast-start`. Local commits only; nothing has been pushed.
+Branch `fast-start` of rocm-systems, in the worktree `~/Development/rocm-systems-fast-start` and on `watmough/rocm-systems`. Each change has a follow-up commit from a review made before proposing anything upstream (see "Review fixes" below).
 
-| Commit | Change | Files, lines | Saves |
+| Commits | Change | Files, lines | Saves |
 |---|---|---|---|
-| `a35add3de3` | ROCR: record one clock reading at load and calibrate `fast_clock` on first use from the time that has elapsed since, instead of spinning for 10 ms at load | 2 files, +100 -47 | 10 ms in every process |
-| `06ba2f606a` | ROCR: recognize the NPU from sysfs; create its device heap and query its geometry on first use of the AIE agent | 5 files, +171 -60 | about 135 ms when the NPU is suspended, about 13 ms when it is awake |
-| `19dbc31a5b` | CLR: save the built blit program's code object in `~/.cache/rocclr` and create the program from it in later processes | 2 files, +240 -9 | 6 to 7 ms with Comgr's cache warm, about 190 ms without |
+| `a35add3de3`, `580a45be54` | ROCR: calibrate `fast_clock` the first time it is used, in one 1 ms measurement, instead of spinning for 10 ms when the library is loaded | 2 files, +97 -59 | 10 ms in every process |
+| `06ba2f606a`, `83f36da28e` | ROCR: recognize the NPU from sysfs; create its device heap and query its geometry on first use of the AIE agent | 9 files, +229 -80 | about 135 ms when the NPU is suspended, about 13 ms when it is awake |
+| `19dbc31a5b`, `014f4c16f6` | CLR: save the built blit program's code object in `~/.cache/rocclr` and create the program from it in later processes (HIP on Linux) | 2 files, +246 -9 | 6 to 7 ms with Comgr's cache warm, about 190 ms without |
 
 Notes on each:
 
-- **Clock.** The calibration interval is now however long the runtime has been loaded when a signal wait first needs the clock, normally several milliseconds, so accuracy is not worse. If the clock is used within 1 ms of loading it spins for the remainder, as before.
-- **NPU.** The AIE agent is still discovered and listed, with the same name, pools and queue limits. A failure to create the device heap now fails the AIE operation that needed it, instead of failing `hsa_init()` for every agent. The NPU stays suspended while HIP programs run, which also matters on battery.
-- **Blit cache.** The key covers the kernel source, the build options, the target ISA and the identity (path, size, modification time) of the runtime and Comgr libraries, so installing a different build invalidates it. An entry is used only if it is a regular file owned by the caller that nobody else can write, in a directory with the same properties, with a matching header, size and checksum. An entry that fails to load is removed and the program is built from source as before. `ROC_BLIT_PROGRAM_CACHE=0` turns it off. Entries left behind by a replaced library build are not pruned; each is 55 KB.
+- **Clock.** The first thread that needs the clock measures the TSC against the accurate clock over 1 ms and accepts the result only if the readings at both ends are tight (together under 0.1% of the interval); otherwise it measures again over twice the interval. That thread's first timed wait is about 1 ms longer as a result. In start-up this lands off the main path: interleaved runs show no difference from a version that needed no spinning.
+- **NPU.** The AIE agent is still discovered and listed, with the same name, pools and queue limits. A failure to create the device heap, or to query the geometry, now fails the AIE operation that needed it and is tried again by the next one, instead of failing `hsa_init()` for every agent. The NPU stays suspended while HIP programs run, which also matters on battery. Its wake-up (about 115 ms) moves to the first NPU queue or code object load.
+- **Blit cache.** The key covers the kernel source, the build options, the target ISA, the two device settings that change how the kernels are compiled (wave size and WGP mode) and the identity (path, size, modification time) of the runtime and Comgr libraries. An entry is used only if it is a regular file owned by the caller that nobody else can write, in a directory with the same properties, with a matching header, size and checksum. An entry that fails those checks is ignored and replaced by the next write; one whose code object fails to load is removed. Either way the program is built from source. `ROC_BLIT_PROGRAM_CACHE=0` turns the cache off. The OpenCL runtime does not use it. Entries left behind by a replaced library build are not pruned; each is 55 KB.
+
+### Review fixes
+
+A line-by-line review, with a second independent reviewer, found four defects in the first three commits. All four are fixed in the follow-up commits.
+
+- **Cache key missed two settings.** A default run and a `GPU_ENABLE_WAVE32_MODE=0` run built different code objects (55,360 and 55,744 bytes) under one key. Both settings are now in the key, and the cache is limited to HIP because OpenCL adds further device-dependent options.
+- **Clock calibration could span a suspend.** The first version measured from library load to first use. The accurate clock stops during suspend and this machine's TSC does not, so a process that slept through a suspend before first using the GPU would have kept a wrong frequency. Reasoned from the clock sources, not reproduced.
+- **Clock readings were not checked.** A reading disturbed by a thread switch was accepted. The measurement is now accepted only within an error bound.
+- **A failed geometry query was permanent.** One failed ioctl left the agent with zero columns for the life of the process. Confirmed by fault injection before the fix, and fixed.
+
+The same review corrected about a dozen comments that the first commits had made inaccurate or that overstated what the code does.
+
+Known smaller issues, not yet fixed: NPU discovery matches a PCI device ID without checking the vendor or driver name; `dev_heap_vaddr` is read without the lock that guards its write; a cache hit builds the device program twice; the cache never prunes old entries or stale temporary files; `AMD_COMGR_CACHE=0` no longer forces a blit recompile; `QueryDriverVersion()` has no remaining caller.
 
 ## Validation
 
-- **Results**: every benchmark run checks the kernel's output; all runs in the table above were correct.
-- **Copy and fill kernels** (`blittest.cpp`): 81 comparisons over 12 sizes from 1 byte to 64 MiB, covering synchronous and asynchronous host-to-device, device-to-host and device-to-device copies, unaligned offsets, pinned memory, 2D copies and 8 and 32 bit fills. Passes on upstream, with a cache miss, with a cache hit and with the cache disabled. Also passes, by falling back to a source build, with a truncated entry, a flipped byte, a garbage file, forged entries whose hashes match (non-ELF and junk ELF), a group-writable entry, a symlink, a world-writable directory, a read-only directory, and with neither `HOME` nor `XDG_CACHE_HOME` set.
-- **NPU agent** (`aietest.cpp`): agent information, the three memory pools, an allocation from each pool including the device heap, and queue creation and destruction give the same output on upstream and patched. `rocminfo` output is identical (265 lines). `hsa_init()` in that test went from 148 ms to 16 ms.
-- **Clock** (`timertest.cpp`): active signal waits of 0.2 ms to 1 s end within 0.35% at 0.2 ms and within 0.001% at 1 s on both builds, including when eight threads use the clock for the first time at once.
-- **ROCR test suite**: `rocrtst64` functional and negative suites, 62 of 62 pass on both. The test binary is the one built in May 2026, run against the December libraries.
-- **Steady state**: small-copy latency, alternating upstream and patched over four rounds of 201 repetitions, is identical (7 µs pageable host-to-device, 5 to 6 µs otherwise). Launch latency and large-copy throughput are unchanged.
+The start-up table at the top was measured on a quiet machine with the first three commits. The follow-up fixes were tested while another job was using the GPU, so the table was not re-measured; an interleaved comparison under that load is given below instead.
 
-Not tested: running a kernel on the NPU (no AIE workload was available), the OpenCL runtime (only the HIP runtime was built; the blit cache code is shared), multi-GPU systems, GPUs other than gfx1151, and the hip-tests suite.
+- **Results**: every benchmark run checks the kernel's output; all runs were correct.
+- **Start-up after the fixes**: 30 interleaved runs each, machine busy, medians of process wall time: upstream 106.0 ms, first version of the patches 63.6 ms, with the fixes 61.4 ms.
+- **Copy and fill kernels** (`blittest.cpp`): 81 comparisons over 12 sizes from 1 byte to 64 MiB, covering synchronous and asynchronous host-to-device, device-to-host and device-to-device copies, unaligned offsets, pinned memory, 2D copies and 8 and 32 bit fills. Passes on upstream, with a cache miss, with a cache hit and with the cache disabled. Also passes, by falling back to a source build, with a truncated entry, a flipped byte, a garbage file, forged entries whose hashes match (non-ELF and junk ELF), a group-writable entry, a symlink, a world-writable directory, a read-only directory, and with neither `HOME` nor `XDG_CACHE_HOME` set.
+- **Cache key**: the default, `GPU_ENABLE_WAVE32_MODE=0` and `GPU_ENABLE_WGP_MODE=0` configurations get three entries in a shared cache directory, each byte-identical to the entry the same configuration writes on its own, and the copy and fill test passes for each on a miss and on a hit.
+- **NPU agent** (`aietest.cpp`): agent information, the three memory pools, an allocation from each pool including the device heap, and queue creation and destruction give the same output on upstream and patched. `rocminfo` output is identical (265 lines). `hsa_init()` in that test went from 148 ms to 12 ms.
+- **NPU test suite** (`rocrtst/suites/aie` in rocm-systems): the three programs that need no AIE kernel toolchain, `test_memory`, `test_pointer_info` and `test_error_callback`, pass 52 of 52 on upstream and patched with the same outcome for every test.
+- **Geometry failure** (`geotest.cpp` with `failgeo.c`): with the first geometry query made to fail, queue creation on the NPU fails once and then succeeds. Before the fix it failed on every attempt.
+- **Clock** (`timertest.cpp`): over 12 runs, active signal waits overran the requested time by at most 0.79% at 0.2 ms, 0.21% at 1 ms, 0.06% at 5 ms and 0.02% from 50 ms to 1 s, and none returned early. One upstream run for comparison: 0.25% at 0.2 ms and under 0.05% from 1 ms up.
+- **ROCR test suite**: `rocrtst64` functional and negative suites. With the first three commits, on a quiet machine: 62 of 62 on upstream and patched. With the fixes, while another job held 40 GiB of GPU memory: 60 of 61, the maximum-memory test left out so as not to starve that job. The one failure, `Memory_Available`, fails the same way on upstream under those conditions. The test binary is the one built in May 2026, run against the December libraries.
+- **Steady state**: small-copy latency, alternating upstream and patched over four rounds of 201 repetitions, is identical (7 µs pageable host-to-device, 5 to 6 µs otherwise). Launch latency and large-copy throughput are unchanged. Measured with the first three commits.
+
+Not tested: the 91 NPU dispatch tests in `rocrtst/suites/aie`, which need AMD's AIE kernel toolchain to build their kernels; the OpenCL runtime (only the HIP runtime was built, and the blit cache is disabled there); multi-GPU systems; GPUs other than gfx1151; and the hip-tests suite.
 
 ## Review of the May 2026 work
 
