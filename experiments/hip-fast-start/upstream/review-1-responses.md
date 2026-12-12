@@ -5,15 +5,15 @@ code and, where it asked for numbers, measured. Two of them showed that a senten
 request description was wrong; the corrected descriptions are in `1-clock-pr.md` and
 `2-npu-pr.md`, and the corrected sentence for issue #18266 is in `1-clock-issue.md`.
 
-The code changes below are committed locally on the two branches and are **not pushed**:
+The code changes below were pushed to the two pull request branches on 12 December 2026:
 
 | Branch | Follow-up commit | Diff against `develop` afterwards |
 |---|---|---|
 | `users/watmough/rocr-fast-clock-lazy-calibration` | 40d9115b76 | 2 files, +109 −58 |
 | `users/watmough/rocr-xdna-lazy-device-init` | 33a67f030f | 11 files, +474 −83 |
 
-Order: push the two commits, replace the two descriptions and the one sentence in issue #18266,
-then post the replies.
+Still to do on GitHub: replace the two descriptions and the one sentence in issue #18266, then
+post the replies.
 
 ## PR #18271 (clock)
 
