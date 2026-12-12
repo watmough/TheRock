@@ -112,6 +112,20 @@ The start-up table at the top was measured on a quiet machine with the first thr
 
 Not tested: the 91 NPU dispatch tests in `rocrtst/suites/aie`, which need AMD's AIE kernel toolchain to build their kernels; the OpenCL runtime (only the HIP runtime was built, and the blit cache is disabled there); multi-GPU systems; GPUs other than gfx1151; and the hip-tests suite.
 
+## Upstream submission
+
+Each change is also on a branch of its own, as one commit on `develop` (5c7464188b), with the tests, documentation and changelog entry a pull request needs. The issue and pull request texts are in [`upstream/`](upstream/README.md), with the steps to file them. Nothing has been filed.
+
+| Change | Branch on `watmough/rocm-systems` | Added for the pull request |
+|---|---|---|
+| Clock | `users/watmough/rocr-fast-clock-lazy-calibration` | nothing; the existing signal timeout tests cover it |
+| NPU | `users/watmough/rocr-xdna-lazy-device-init` | `rocrtst/suites/aie/test_discovery.cc`: fails on `develop`, passes with the change |
+| Blit cache | `users/watmough/clr-blit-program-cache` | two hip-tests cases with a helper program, a documentation entry, a changelog entry |
+
+Re-measured on `develop` for the pull requests, each change alone: the clock change takes a load-only process from 11.1 ms to 1.1 ms; the NPU change takes `hipInit()` from 149.6 ms to 7.5 ms when the NPU was suspended and from 19.8 ms to 7.8 ms when it was awake; the blit cache takes the first copy from 22.3 ms to 14.3 ms.
+
+One existing ROCR test, `Counted_Queue_Multithreaded_Dispatch_Test`, fails about 1 run in 20 with the clock change or the NPU change and passed 185 of 185 on `develop`. Its two threads are not made to hold the queue at the same time, and unmodified `develop` fails the same way when one thread is delayed by 200 to 400 µs. Why the changes make that timing more likely is not established.
+
 ## Review of the May 2026 work
 
 The earlier attempt is in `~/Development/TheRock`: plan and analysis in `docs/ROC-HIP-PERF-PLAN.md` and `docs/ROC-HIP-ANALYSIS.md` (untracked), code on rocm-systems branches `help` and `rocm-main-optimize-startup`, and a benchmark on `test-startup-no-optimization`. It should be treated as superseded.
