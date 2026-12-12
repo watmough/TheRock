@@ -27,24 +27,21 @@ pull requests, below the `---`).
 
 ## Steps
 
-1. **Make a real fork.** `watmough/rocm-systems` was created by pushing, so GitHub does not treat
-   it as a fork of `ROCm/rocm-systems` and will not offer a pull request from it. Fork
-   `ROCm/rocm-systems` on GitHub (the fork needs a different name while the existing repository
-   keeps its own), then push the three branches to it:
-
-   ```
-   cd ~/Development/rocm-systems-fast-start
-   git remote add fork git@github.com:watmough/<fork-name>.git
-   git push fork users/watmough/rocr-fast-clock-lazy-calibration \
-                 users/watmough/rocr-xdna-lazy-device-init \
-                 users/watmough/clr-blit-program-cache
-   ```
+1. **Fork: done.** `watmough/rocm-systems` is a fork of `ROCm/rocm-systems` (made on 12 December
+   2026; the earlier standalone repository is now `watmough/rocm-systems-old`). The three branches
+   and `fast-start` are on it, each one commit ahead of the fork's `develop`.
 
 2. **File the issues** in `ROCm/rocm-systems`: 4 first (1 and 2 cite it), then 1, 2 and 3. Note
    the numbers.
-3. **Open the pull requests** against `develop`, as drafts, one per branch. Replace `#NNN` with
-   the matching issue number, and `#MMM` in pull requests 1 and 2 with the number of issue 4. The
-   ROCm PR bot rejects a description without a tracking reference.
+3. **Open the pull requests** against `develop`, as drafts, one per branch. These links open the
+   form with the branch selected:
+
+   - https://github.com/ROCm/rocm-systems/compare/develop...watmough:users/watmough/rocr-fast-clock-lazy-calibration?expand=1
+   - https://github.com/ROCm/rocm-systems/compare/develop...watmough:users/watmough/rocr-xdna-lazy-device-init?expand=1
+   - https://github.com/ROCm/rocm-systems/compare/develop...watmough:users/watmough/clr-blit-program-cache?expand=1
+
+   Replace `#NNN` with the matching issue number, and `#MMM` in pull requests 1 and 2 with the
+   number of issue 4. The ROCm PR bot rejects a description without a tracking reference.
 4. **Order.** 1 is the smallest and has one owner group. 2 has the largest effect. 3 saves the
    least for the most code and is the one most likely to be questioned; issue 3 asks whether it
    is wanted before anyone reviews it.
