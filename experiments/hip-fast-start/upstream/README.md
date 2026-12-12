@@ -1,7 +1,7 @@
 # Upstream submission: three pull requests for ROCm/rocm-systems
 
-Texts ready to paste for the issues and pull requests that propose the three start-up changes to
-`ROCm/rocm-systems`. Nothing here has been filed. Each change is one commit on its own branch,
+Texts for the issues and pull requests that propose the three start-up changes to
+`ROCm/rocm-systems`. They were filed on 12 December 2026 (table below). Each change is one commit on its own branch,
 based on `develop` at 5c7464188b (12 December 2026).
 
 | # | Change | Branch | Commit | Saves per process (gfx1151) | Diff |
@@ -12,6 +12,15 @@ based on `develop` at 5c7464188b (12 December 2026).
 
 The product code on the three branches is file-for-file identical to the reviewed `fast-start`
 branch. Branches 2 and 3 add tests, and 3 adds a documentation and a changelog entry.
+
+## Filed
+
+| Change | Issue | Pull request |
+|---|---|---|
+| 1 Clock | ROCm/rocm-systems#18266 | ROCm/rocm-systems#18271 |
+| 2 NPU | ROCm/rocm-systems#18269 | ROCm/rocm-systems#18272 |
+| 3 Blit cache | ROCm/rocm-systems#18270 | ROCm/rocm-systems#18273 |
+| Test race (issue 4) | ROCm/rocm-systems#18265 | — |
 
 ## Files here
 
