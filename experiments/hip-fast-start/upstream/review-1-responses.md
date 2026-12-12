@@ -110,3 +110,8 @@ Reply:
   fails on `develop` too, and `Memory_Available`, which failed because another job was holding
   40 GiB of GPU memory during the run; it fails the same way on unmodified `develop` under that
   load. `Counted_Queue_Multithreaded_Dispatch_Test` passed in both runs.
+- With the GPU free, `rocrtstFunc.Memory_*` without `Memory_Max_Mem` passes 17 of 17 on `develop`
+  and on both follow-up builds, `Memory_Available` included.
+- `rocrtstFunc.Memory_Max_Mem` is not run on this machine. On unmodified `develop`, with nothing
+  else running, it used all 125 GiB and the kernel's out-of-memory killer ended unrelated
+  processes.
