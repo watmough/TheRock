@@ -28,8 +28,9 @@ Machine: Ryzen AI Max+ 395 (Radeon 8060S, gfx1151), Fedora 42, kernel 6.19, `non
 ## Proposal
 
 Calibrate on first use: the first caller that needs the tick period measures it, and callers that
-arrive meanwhile wait for the result. A process that never does a timed wait then pays nothing,
-and one that does pays about 1 ms once, instead of 10 ms at load.
+arrive meanwhile wait for the result. A process that never reads the clock then pays nothing. One
+that initializes the runtime pays about 1 ms once, on the async events thread that `hsa_init()`
+starts, instead of 10 ms on the main thread before `main()`.
 
 I have a patch for this and will open a pull request that references this issue.
 

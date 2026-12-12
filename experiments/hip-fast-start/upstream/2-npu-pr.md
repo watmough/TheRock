@@ -27,14 +27,23 @@ and the device work moves to the first real use of the AIE agent:
 - `XdnaDriver::EnsureDeviceHeap()` creates the device heap for the first `BO_DEV` allocation or
   kernel mode queue. The heap address becomes atomic, because it is read without the heap lock
   when memory is freed.
+- `XdnaDriver::CreateKernelModeQueue()` is no longer `const`, so that it can create the heap
+  without the heap members being `mutable`. `GetGeometry()`, `GetAieGeometry()` and
+  `EnsureDeviceHeap()` are `[[nodiscard]]`.
 - `XdnaDriver::GetNodeProperties()` reads sysfs only, and `BuildTopology()` creates the AIE agent
   for every XDNA node instead of keying on `NumNeuralCores`.
 
 Behavior changes:
 
-- A failure in a deferred step (driver version, geometry, device heap) now fails the AIE
-  operation that needed it, and the next operation tries again. Before, it failed `hsa_init()`
-  for every agent, GPU included.
+- **An AIE agent no longer implies that the device has answered.** On `develop`, a device that
+  does not answer the driver version query (firmware not loaded, interface mismatch, wedged
+  device) gets no AIE agent. With this change the agent is listed, because the device is
+  recognized from sysfs, and the failure shows at the first queue creation or code object load on
+  it; the next attempt asks again. This is intended: finding out needs the device to be resumed,
+  which is the cost this change removes. A debug build reports the first failed query once.
+- If the geometry query or the device heap creation fails, `develop` fails `hsa_init()` for
+  every agent, GPU included (from reading the code; I did not provoke it on `develop`). With this
+  change only the AIE operation that needed it fails, and the next one tries again.
 - An accel device with an unrecognized vendor or device ID is skipped instead of failing
   `hsa_init()`.
 - The first queue creation or device-heap allocation on the AIE agent takes longer, by what
@@ -44,7 +53,7 @@ There is no flag: I could not think of a caller that wants the NPU resumed at `h
 put the old behavior behind an environment variable if you prefer.
 
 Files: 9 under `projects/rocr-runtime/runtime/hsa-runtime` and `libhsakmt/include`, plus the new
-test and its CMake entry (+469 −86).
+test and its CMake entry (+474 −83).
 
 ## Issue Tracking
 

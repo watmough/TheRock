@@ -29,9 +29,19 @@ a noticeable share of start-up.
 - The measurement is made in one go, not from library load to first use: that span can include a
   system suspend, during which `CLOCK_MONOTONIC_RAW` stops and a nonstop TSC does not.
 
-Behavior change: the first timed wait in a process takes about 1 ms longer than later ones.
+- On targets other than x86-64, where `raw_now()` already counts nanoseconds, the period is a
+  constant and nothing is measured. `calibrate()` is cold and out of line, because `now()` is
+  inlined into the signal wait loops.
 
-Files: `projects/rocr-runtime/runtime/hsa-runtime/core/util/timer.cpp`, `timer.h` (+97 −59).
+Behavior change: the 10 ms before `main()` become about 1 ms of measurement in the first thread
+that reads the clock. Every signal wait reads the clock on entry, and so does the async events
+thread that `hsa_init()` starts. In a process that initializes the runtime, the measurement
+therefore runs on that thread right after `hsa_init()`, in parallel with the caller. A signal
+wait made within about 1 ms of `hsa_init()` returning waits for it to finish; later waits are
+unaffected, and a HIP process does not see it, because creating a queue takes longer than the
+measurement. A process that loads the library without initializing the runtime measures nothing.
+
+Files: `projects/rocr-runtime/runtime/hsa-runtime/core/util/timer.cpp`, `timer.h` (+109 −58).
 
 ## Issue Tracking
 
@@ -64,6 +74,10 @@ and I did not find a robust way to assert "no work at library load" in a unit te
 | Active wait, largest overrun at 0.2 / 1 / 5 / 50 ms | 0.83 / 0.15 / 0.02 / 0.005 % | 0.72 / 0.10 / 0.03 / 0.005 % |
 | Earliest return of any wait | 0.001 % early | 0.001 % early |
 | First use by 8 threads, 20 ms blocked wait | 20.26–22.21 ms | 20.25–22.34 ms |
+| First `hsa_signal_wait_scacquire`, right after `hsa_init()` (median / max of 25) | 1.6 / 2.1 µs | 320 / 706 µs |
+| Same, 5 ms after `hsa_init()` | 1.8 / 2.3 µs | 1.8 / 2.6 µs |
+| Same, after `hsa_queue_create()` | 2.2 / 3.0 µs | 2.4 / 3.2 µs |
+| Initialize, wait once, shut down: wall / CPU time (median of 30) | 35.8 / 30.7 ms | 28.2 / 24.0 ms |
 | `rocrtstFunc.Signal_*` | 22 of 22 | 22 of 22 |
 | Functional and negative suites | 130 of 131 | 130 of 131 |
 
@@ -76,7 +90,9 @@ and 0 of 185 on `develop`. The test depends on thread timing (issue #MMM): it fa
 `develop` as well when the second thread's acquire is delayed by 200–400 µs. I have not
 established why this change makes the unlucky timing more likely on this machine.
 
-Not tested: Windows, and machines without an invariant TSC.
+Not tested: Windows, machines without an invariant TSC, and a non-x86 machine. The non-x86 path
+was exercised on this machine by forcing it at build time: the wait accuracy checks pass and the
+first wait takes 2 µs.
 
 Analysis, measurements and the change were done with Claude (AI, via Claude Code); I reviewed them.
 
