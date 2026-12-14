@@ -95,7 +95,7 @@ The start-up table at the top was measured on a quiet machine with the first thr
 - **Cache key**: the default, `GPU_ENABLE_WAVE32_MODE=0` and `GPU_ENABLE_WGP_MODE=0` configurations get three entries in a shared cache directory, each byte-identical to the entry the same configuration writes on its own, and the copy and fill test passes for each on a miss and on a hit.
 - **NPU agent** (`aietest.cpp`): agent information, the three memory pools, an allocation from each pool including the device heap, and queue creation and destruction give the same output on upstream and patched. `rocminfo` output is identical (265 lines). `hsa_init()` in that test went from 148 ms to 12 ms.
 - **NPU test suite** (`rocrtst/suites/aie` in rocm-systems): the three programs that need no AIE kernel toolchain, `test_memory`, `test_pointer_info` and `test_error_callback`, pass 52 of 52 on upstream and patched with the same outcome for every test.
-- **NPU faults** (`geotest.cpp` with `failgeo.c`): with the first geometry query made to fail, queue creation on the NPU fails once and then succeeds; before the fix it failed on every attempt. The same holds for a failed driver version query. With the device's vendor ID served as another vendor's, no NPU agent is created and the GPU still initializes; served as AMD's through the same redirect, the NPU is found.
+- **NPU faults** (`geotest.cpp` with `tools/failgeo.c`): with the first geometry query made to fail, queue creation on the NPU fails once and then succeeds; before the fix it failed on every attempt. The same holds for a failed driver version query. With the device's vendor ID served as another vendor's, no NPU agent is created and the GPU still initializes; served as AMD's through the same redirect, the NPU is found.
 - **Clock** (`timertest.cpp`): over 12 runs, active signal waits overran the requested time by at most 0.79% at 0.2 ms, 0.21% at 1 ms, 0.06% at 5 ms and 0.02% from 50 ms to 1 s, and none returned early. One upstream run for comparison: 0.25% at 0.2 ms and under 0.05% from 1 ms up.
 - **ROCR test suite**: `rocrtst64` functional and negative suites. With the first three commits, on a quiet machine: 62 of 62 on upstream and patched. With all eight commits, while another job held 41 GiB of GPU memory: 60 of 61, the maximum-memory test left out so as not to starve that job. The one failure, `Memory_Available`, fails the same way on upstream under those conditions. The test binary is the one built in May 2026, run against the December libraries.
 - **Steady state**: small-copy latency, alternating upstream and patched over four rounds of 201 repetitions, is identical (7 µs pageable host-to-device, 5 to 6 µs otherwise). Launch latency and large-copy throughput are unchanged. Measured with the first three commits.
@@ -166,6 +166,31 @@ Reading it:
 - A launch and wait round trip is 7 µs, and enqueueing a launch 0.8 µs.
 - The first row of the allocation table includes the one-time first-use cost (16 ms), because this run skipped the start-up section.
 
+## After the reinstall (14 December 2026)
+
+The machine was reinstalled with Fedora 45 (kernel 7.3, GCC 16, CMake 4.3), and everything was built again from the sources with the scripts described under "Reproducing". These are the first measurements on the new system, taken to have a baseline that later ones can be compared with. They are not comparable with the figures above, which are all from Fedora 42 and kernel 6.19. Another program's model held 15 GiB of GPU memory throughout and was idle.
+
+Start-up of the minimal HIP program, medians in ms. Warm: 20 interleaved runs, NPU awake. Idle: 6 runs, each after 6 s idle, NPU suspended.
+
+| Variant | Warm wall | before `main()` | `hipInit` | first copy | Idle wall | Idle `hipInit` |
+|---|---:|---:|---:|---:|---:|---:|
+| `develop` (5c7464188b) | 91.4 | 17.6 | 25.5 | 22.2 | 217.4 | 150.9 |
+| clock (#18271) | 79.8 | 7.1 | 25.2 | 22.5 | | |
+| NPU (#18272) | 71.8 | 17.1 | 13.2 | 23.0 | | |
+| blit cache (#18273) | 79.4 | 17.7 | 24.4 | 12.2 | | |
+| all three on `develop` | 51.9 | 7.1 | 14.2 | 12.6 | 50.1 | 11.8 |
+| `fast-start` (older base) | 52.9 | 7.7 | 13.6 | 12.6 | | |
+
+Loading only libhsa-runtime64 costs a process 11.5 ms on `develop` and 1.4 ms with the clock change; loading libamdhip64, 14.7 ms and 4.5 ms.
+
+Functional checks (`run_checks.sh`), the same on `develop` and on every variant unless said otherwise:
+
+- Copy and fill kernels 81 of 81; signal wait accuracy 17 of 17.
+- NPU tests 52 of 52. `test_discovery` passes with the NPU change (2 of 2) and fails without it, as it should.
+- Blit cache tests pass with the cache change (3 of 3) and fail without it (1 of 3), as they should.
+- rocrtst functional and negative suites: 128 of 130. The two failures are on `develop` too: `VirtMemory_Imported_Handle_Pointer_Info_Test`, which also failed before the reinstall, and `MemoryCopyEngine_Profiling`, which passed before it and now fails on unmodified `develop` every time (the copy engine reports no start time). Whether that comes from the new kernel or from the other program on the GPU has not been established. `Counted_Queue_Multithreaded_Dispatch_Test` failed once, in the NPU variant's run: the timing race described under "Upstream submission".
+- HIP `Unit_hipMemcpy*` and `Unit_hipMemset*`: 231 passed, 1 failed, 41 skipped, the failure being `Unit_hipMemcpy3DBatchAsync_DuringApiCall_IgnoresSourceWritesAfterReturn` on every build. `fast-start` fails one more, `Unit_hipMemcpyBatchAsync_EntryCount`: that test covers an upstream fix (b130264aa5, #18154) made after the base `fast-start` sits on. The same three changes on current `develop` do not fail it.
+
 ## Reproducing
 
 ```
@@ -175,26 +200,58 @@ python build_tools/install_rocm_from_artifacts.py --run-id 48854951990 \
     --artifact-group multiarch --amdgpu-targets gfx1151 --dev \
     --output-dir ~/Development/rocm-ci-sdk
 
-# 2. Build ROCR and CLR from the fast-start branch (about 30 s each on this machine)
+# 2. Build everything: the runtimes of every variant, the test suites and the helper programs
+cd experiments/hip-fast-start
+./setup_builds.sh                  # about 15 minutes the first time; --fresh starts again from nothing
+
+# 3. Check a variant against the baseline (one line per check; QUICK=1 leaves out the long suites)
+./run_checks.sh develop fast
+
+# 4. Use the patched runtime with any HIP program (stage-all: the three changes on current develop)
 S=~/Development/rocm-ci-sdk; B=~/Development/rocm-fast-start-build
-SRC=~/Development/rocm-systems-fast-start/projects
-export PKG_CONFIG_PATH=$S/lib/rocm_sysdeps/lib/pkgconfig
-P="$S;$S/lib/rocm_sysdeps;$S/lib/llvm"
-cmake -S $SRC/rocr-runtime -B $B/rocr -GNinja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-    -DBUILD_SHARED_LIBS=ON -DCMAKE_INSTALL_PREFIX=$B/stage -DCMAKE_INSTALL_LIBDIR=lib \
-    -DCMAKE_PREFIX_PATH="$P"
-ninja -C $B/rocr install
-cmake -S $SRC/clr -B $B/clr -GNinja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DHIP_PLATFORM=amd \
-    -DHIP_COMMON_DIR=$SRC/hip -DCLR_BUILD_HIP=ON -DROCM_KPACK_ENABLED=ON \
-    -DUSE_NEW_HOSTCALL_IMPL=OFF -DHIPCC_BIN_DIR= -DPython3_EXECUTABLE=$B/venv/bin/python \
-    -DCMAKE_INSTALL_PREFIX=$B/stage -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_PREFIX_PATH="$P"
-ninja -C $B/clr install        # needs the cxxheaderparser Python package
+export LD_LIBRARY_PATH=$B/stage-all/lib:$S/lib:$S/lib/rocm_sysdeps/lib:$S/lib/llvm/lib
 
-# 3. Use the patched runtime with any HIP program
-export LD_LIBRARY_PATH=$B/stage/lib:$S/lib:$S/lib/rocm_sysdeps/lib:$S/lib/llvm/lib
-
-# 4. Measure and regenerate this report
+# 5. Measure and regenerate this report
 ./run_matrix.sh && $B/venv/bin/python make_report.py
 ```
 
-The CLR build regenerates `projects/clr/hipamd/include/hip/amd_detail/hip_prof_str.h` in the source tree; restore it with `git checkout` before committing.
+The scripts, all in this folder:
+
+| Script | What it does |
+|---|---|
+| `env.sh` | Paths and the list of variants; sourced by the others. Every path can be set from the environment. |
+| `setup_builds.sh` | Python environment, yaml-cpp, OpenGL headers if the system has none, one worktree per variant, then the three below. Skips what is already there. |
+| `build_variant.sh NAME` | Builds ROCR and the HIP runtime from one variant's tree into its own prefix. Incremental. |
+| `build_tools.sh` | Builds the helper programs and shims into `$BUILD/tools`. |
+| `run_checks.sh NAME...` | Copy/fill kernels, wait accuracy, NPU tests and fault injection, blit cache tests, the rocrtst functional and negative suites, the HIP memcpy and memset tests. |
+| `run_matrix.sh`, `make_report.py` | The start-up measurements and this report. |
+
+A variant is one source tree and one install prefix:
+
+| Variant | Source tree | Prefix | What it is |
+|---|---|---|---|
+| `develop` | `~/Development/rocm-systems-pr/develop` | `stage-develop` | `develop` at 5c7464188b, the baseline |
+| `clock` | `~/Development/rocm-systems-pr/clock` | `stage-clock` | pull request #18271 |
+| `npu` | `~/Development/rocm-systems-pr/npu` | `stage-npu` | pull request #18272 |
+| `cache` | `~/Development/rocm-systems-pr/cache` | `stage-cache` | pull request #18273 |
+| `all` | `~/Development/rocm-systems-pr/all` | `stage-all` | the three pull request branches together on 5c7464188b (a detached tree, never pushed) |
+| `fast` | `~/Development/rocm-systems-fast-start` | `stage` | branch `fast-start`: all three, on the older base |
+
+The helper programs and shims (`tools/` holds the ones not listed earlier in this report):
+
+| Program | Use |
+|---|---|
+| `tools/ab.py` | Interleaved runs of `hipbench` on several variants, medians at the end |
+| `tools/firstwait.cpp` | Latency of the first signal waits after `hsa_init()` |
+| `tools/empty.c` | Built as `load_hsa`, `load_hip`, `load_comgr`, `load_none`: what loading each library costs |
+| `tools/failgeo.c` | Shim: fails the NPU's version or geometry query a given number of times, or reports another vendor |
+| `tools/cqtrace.c`, `tools/cqdelay.c` | Shims for the counted-queue test: time its threads, or delay the second one |
+| `tools/hidecomgr.c` | Shim: hides Comgr from the runtime's scan of loaded libraries |
+| `tools/strace_gaps.py` | Slow system calls and gaps in an `strace -f -ttt -T` trace |
+
+Two things about running tests on this machine:
+
+- **Never run `rocrtstFunc.Memory_Max_Mem`.** It takes all of the memory through the GPU driver, where the kernel's out-of-memory killer does not see it, and the killer ends other programs instead. `run_checks.sh` leaves it out.
+- **`rocrtstFunc.Memory_Available` fails whenever another program holds GPU memory**, on unmodified `develop` too.
+
+The machine was reinstalled on 13 December 2026 (Fedora 42 to 45, kernel 6.19 to 7.3, GCC 15 to 16, CMake 3.31 to 4.3). Every timing in this report is from before that and is not comparable with timings taken since. The HIP build writes `projects/clr/hipamd/include/hip/amd_detail/hip_prof_str.h` back into its source tree; `build_variant.sh` restores it.
