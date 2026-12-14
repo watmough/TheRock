@@ -40,7 +40,8 @@ Behavior changes:
   device) gets no AIE agent. With this change the agent is listed, because the device is
   recognized from sysfs, and the failure shows at the first queue creation or code object load on
   it; the next attempt asks again. This is intended: finding out needs the device to be resumed,
-  which is the cost this change removes. A debug build reports the first failed query once.
+  which is the cost this change removes. The first failed query is reported once with
+  `log_warning_n()`, in release builds too.
 - If the geometry query or the device heap creation fails, `develop` fails `hsa_init()` for
   every agent, GPU included (from reading the code; I did not provoke it on `develop`). With this
   change only the AIE operation that needed it fails, and the next one tries again.
@@ -62,7 +63,7 @@ Fixes #NNN
 ## Test Plan
 
 Ryzen AI Max+ 395 (Radeon 8060S, gfx1151; NPU 1022:17f0), Fedora 42, kernel 6.19, amdxdna with
-its default 5 s autosuspend. `develop` at 5c7464188b against the same commit plus this change.
+its default 5 s autosuspend. `develop` at 5c7464188b against the same commit plus this change. The last follow-up commit (the release-build warning) was tested after the machine was upgraded to Fedora 45, kernel 7.3: items 1, 2 and 4 and the `rocminfo` comparison.
 
 1. New test, `rocrtst/suites/aie/test_discovery.cc` (self-contained, no AIE kernel toolchain
    needed; skips when there is no NPU, when runtime PM is off, or when the NPU does not suspend):
