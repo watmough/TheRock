@@ -34,7 +34,7 @@ old system and have three since the second review round.
 | `Discovery.*` (2 tests) | Fail without the NPU change, pass with it, on both systems | As intended: they are the tests for that change |
 | Blit cache tests | Fail without the cache change (no entry is written), pass with it | As intended |
 | `rocrtstFunc.VirtMemory_Imported_Handle_Pointer_Info_Test` | Fails in every run on both systems, `develop` included | Not investigated; independent of the changes |
-| `rocrtstFunc.MemoryCopyEngine_Profiling` | Passed on the old system, fails in every run on the new, `develop` and AMD's prebuilt runtime included | Suspend and resume, not the changes and not the kernel version as such: see below |
+| `rocrtstFunc.MemoryCopyEngine_Profiling` | Passed on the old system, fails in every run on the new, `develop` and AMD's prebuilt runtime included | The machine had resumed from suspend before those runs. Not the changes and not the kernel version: see below |
 | `rocrtstFunc.Counted_Queue_Multithreaded_Dispatch_Test` | Fails now and then | A race in the test (ROCm/rocm-systems#18265): see the rates below |
 | `rocrtstFunc.Memory_Available` | Failed in the two old runs made while another job held 40 GiB of GPU memory; passes otherwise | The other job. With 15 GiB held on the new system it passed |
 | `rocrtstNeg.System_Error_Handler_Signal_Exhaustion` | In the old runs only | Removed upstream between the two commits the suite was built from |
@@ -56,9 +56,10 @@ the time from boot to the last resume to within two seconds.
 - It is not another program: it fails with the GPU otherwise idle.
 - It is not a change in the kernel's clock code: for this chip the kernel reads the same register
   in 7.3 as in 6.19.
-- Not yet shown: that the test passes on this system after a reboot and before the first suspend.
-  That is the deciding experiment, and it needs the machine restarted. The firmware package also
-  changed with the reinstall and cannot be ruled out until then.
+- Shown by experiment on 14 December: after a reboot and before any suspend the two clocks agree
+  to within 5 ms and the test passes (`async copy: 228239 ticks`); after one suspend, in the same
+  boot with the same kernel and firmware, they are 237.4 s apart and it fails. The logs are in
+  `~/Development/rocm-fast-start-build/results-suspend/`; `suspend_check.sh` repeats it.
 - `rocrtstFunc.BarrierPkt_TimeStamp` has the same fault (it prints start 0, end 0 for every packet)
   but asserts nothing, so it passes.
 - Upstream, ROCm/rocm-systems#16487 (open) reports invalid copy times on gfx1151 test machines
