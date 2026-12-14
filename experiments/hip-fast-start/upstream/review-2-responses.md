@@ -4,14 +4,14 @@ Four inline comments: one on #18272 from a review agent run for one reviewer, th
 from an AI-assisted pre-review run for another. #18271 and the four issues have nothing new.
 Each point was checked against the code. All four are correct, and all four are addressed.
 
-The code changes are committed locally on the two branches and are **not pushed**:
+The code changes were pushed to the two pull request branches on 14 December 2026:
 
 | Branch | Follow-up commit | Diff against `develop` afterwards |
 |---|---|---|
 | `users/watmough/rocr-xdna-lazy-device-init` | be2863c029 | 11 files, +474 −83 |
 | `users/watmough/clr-blit-program-cache` | d4830c9e24 | 8 files, +741 −10 |
 
-Order: push the two commits, replace the descriptions of #18272 and #18273 with the updated
+Still to do on GitHub: replace the descriptions of #18272 and #18273 with the updated
 `2-npu-pr.md` and `3-blit-cache-pr.md`, then post the replies.
 
 The machine was upgraded between the rounds (Fedora 42 to 45, kernel 6.19 to 7.3, GCC 15 to 16,
