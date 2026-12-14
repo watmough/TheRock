@@ -21,6 +21,7 @@ branch. Branches 2 and 3 add tests, and 3 adds a documentation and a changelog e
 | 2 NPU | ROCm/rocm-systems#18269 | ROCm/rocm-systems#18272 |
 | 3 Blit cache | ROCm/rocm-systems#18270 | ROCm/rocm-systems#18273 |
 | Test race (issue 4) | ROCm/rocm-systems#18265 | — |
+| Profiling after suspend (unrelated to the changes) | ROCm/rocm-systems#18330 | — |
 
 ## Files here
 
@@ -32,7 +33,7 @@ branch. Branches 2 and 3 add tests, and 3 adds a documentation and a changelog e
 | `4-counted-queue-test-issue.md` | Issue for a timing-dependent rocrtst test that pull requests 1 and 2 refer to |
 | `review-1-responses.md` | First review round: verdict on each comment, reply drafts, and the follow-up commits |
 | `review-2-responses.md` | Second review round (#18272 and #18273): the same, for four more comments |
-| `note-profiling-after-suspend.md` | Draft, not filed: profiling times are zero after a resume from suspend. Unrelated to the three changes; found while re-running the tests |
+| `note-profiling-after-suspend.md` | Filed as ROCm/rocm-systems#18330: profiling times are zero after a resume from suspend. Unrelated to the three changes; found while re-running the tests |
 
 In each file, the title is on the `**Title:**` line and the body is everything below it (for the
 pull requests, below the `---`).

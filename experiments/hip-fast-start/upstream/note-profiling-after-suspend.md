@@ -1,12 +1,12 @@
-# Draft: copy and kernel profiling return zero times after a resume from suspend
+# Filed: copy and kernel profiling return zero times after a resume from suspend
 
-Not filed. Found on 14 December 2026 while re-running the tests after the machine was
-reinstalled. It has nothing to do with the three start-up changes: unmodified `develop` and AMD's
-prebuilt runtime behave the same. It could go upstream as a comment on ROCm/rocm-systems#16487
-(invalid copy times on gfx1151 test machines, cause "not determined") or as an issue of its own.
-The deciding experiment was made on 14 December: see "Before and after one suspend".
+Filed on 14 December 2026 as ROCm/rocm-systems#18330, with the text below from "Summary" on.
+Found while re-running the tests after the machine was reinstalled. It has nothing to do with the
+three start-up changes: unmodified `develop` and AMD's prebuilt runtime behave the same. It names
+ROCm/rocm-systems#16487 (invalid copy times on gfx1151 test machines, cause "not determined") as
+possibly related.
 
-**Suggested title:** [rocr] Async copy and dispatch profiling return zero times after a resume from s2idle (gfx1151)
+**Title:** [rocr] Async copy and dispatch profiling return zero times after a resume from s2idle (gfx1151)
 
 ## Summary
 
@@ -55,8 +55,8 @@ Both clocks run at 99.81 MHz throughout. After the suspend the firmware's clock 
 `CLOCK_BOOTTIME` plus 42.8 s before and after: it counts from power-on and runs through the
 suspend. So the firmware's clock restarts at resume and the kernel's does not.
 
-The program is `tools/gpuclock.cpp` in this folder's parent: it reads the kernel's GPU clock just
-before and after one profiled copy, and the raw time stamps from the copy's signal.
+The program is [gpuclock.cpp](https://github.com/watmough/TheRock/blob/fast-start/experiments/hip-fast-start/tools/gpuclock.cpp): it reads the kernel's GPU clock just before and after one profiled copy,
+and the raw time stamps from the copy's signal.
 
 ## Other observations
 

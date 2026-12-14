@@ -34,7 +34,7 @@ old system and have three since the second review round.
 | `Discovery.*` (2 tests) | Fail without the NPU change, pass with it, on both systems | As intended: they are the tests for that change |
 | Blit cache tests | Fail without the cache change (no entry is written), pass with it | As intended |
 | `rocrtstFunc.VirtMemory_Imported_Handle_Pointer_Info_Test` | Fails in every run on both systems, `develop` included | Not investigated; independent of the changes |
-| `rocrtstFunc.MemoryCopyEngine_Profiling` | Passed on the old system, fails in every run on the new, `develop` and AMD's prebuilt runtime included | The machine had resumed from suspend before those runs. Not the changes and not the kernel version: see below |
+| `rocrtstFunc.MemoryCopyEngine_Profiling` | Passed on the old system, fails in every run on the new, `develop` and AMD's prebuilt runtime included | The machine had resumed from suspend before those runs (ROCm/rocm-systems#18330). Not the changes and not the kernel version: see below |
 | `rocrtstFunc.Counted_Queue_Multithreaded_Dispatch_Test` | Fails now and then | A race in the test (ROCm/rocm-systems#18265): see the rates below |
 | `rocrtstFunc.Memory_Available` | Failed in the two old runs made while another job held 40 GiB of GPU memory; passes otherwise | The other job. With 15 GiB held on the new system it passed |
 | `rocrtstNeg.System_Error_Handler_Signal_Exhaustion` | In the old runs only | Removed upstream between the two commits the suite was built from |
