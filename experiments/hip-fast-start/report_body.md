@@ -168,28 +168,38 @@ Reading it:
 
 ## After the reinstall (14 December 2026)
 
-The machine was reinstalled with Fedora 45 (kernel 7.3, GCC 16, CMake 4.3), and everything was built again from the sources with the scripts described under "Reproducing". These are the first measurements on the new system, taken to have a baseline that later ones can be compared with. They are not comparable with the figures above, which are all from Fedora 42 and kernel 6.19. Another program's model held 15 GiB of GPU memory throughout and was idle.
+The machine was reinstalled with Fedora 45 (kernel 7.3, GCC 16, CMake 4.3), and everything was built again from the sources with the scripts described under "Reproducing". The measurements below are the baseline on the new system, taken with nothing else on the GPU. They are not comparable with the figures above, which are all from Fedora 42 and kernel 6.19. What every test did on both systems is in [`TEST-RECORD.md`](TEST-RECORD.md).
 
-Start-up of the minimal HIP program, medians in ms. Warm: 20 interleaved runs, NPU awake. Idle: 6 runs, each after 6 s idle, NPU suspended.
+Start-up of the minimal HIP program, medians in ms. Warm: 30 interleaved runs, NPU awake. Idle: 7 runs, each after 6 s idle, NPU suspended. Disk-cold: 5 runs, idle and with the page cache of the libraries and caches dropped.
 
-| Variant | Warm wall | before `main()` | `hipInit` | first copy | Idle wall | Idle `hipInit` |
-|---|---:|---:|---:|---:|---:|---:|
-| `develop` (5c7464188b) | 91.4 | 17.6 | 25.5 | 22.2 | 217.4 | 150.9 |
-| clock (#18271) | 79.8 | 7.1 | 25.2 | 22.5 | | |
-| NPU (#18272) | 71.8 | 17.1 | 13.2 | 23.0 | | |
-| blit cache (#18273) | 79.4 | 17.7 | 24.4 | 12.2 | | |
-| all three on `develop` | 51.9 | 7.1 | 14.2 | 12.6 | 50.1 | 11.8 |
-| `fast-start` (older base) | 52.9 | 7.7 | 13.6 | 12.6 | | |
+| Variant | Warm wall | before `main()` | `hipInit` | first copy | Idle wall | Idle `hipInit` | Disk-cold wall |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `develop` (5c7464188b) | 88.1 | 17.4 | 24.0 | 22.2 | 223.9 | 156.6 | 306.6 |
+| clock (#18271) | 80.6 | 7.3 | 24.8 | 22.5 | 203.4 | 144.9 | |
+| NPU (#18272) | 72.9 | 17.4 | 13.1 | 22.6 | 68.6 | 9.9 | |
+| blit cache (#18273) | 78.1 | 17.1 | 24.4 | 12.4 | 198.0 | 143.0 | |
+| all three on `develop` | 52.8 | 7.1 | 14.7 | 12.6 | 48.2 | 9.3 | 90.7 |
+| `fast-start` (older base) | 51.9 | 7.4 | 13.6 | 12.6 | | | |
 
-Loading only libhsa-runtime64 costs a process 11.5 ms on `develop` and 1.4 ms with the clock change; loading libamdhip64, 14.7 ms and 4.5 ms.
+Other measurements on the new system:
+
+- **Loading one library**, exec to exit, median of 60: libhsa-runtime64 11.5 ms on `develop` and 1.4 ms with the clock change; libamdhip64 14.4 ms and 4.2 ms; Comgr 2.2 ms either way.
+- **First signal wait** with the clock change, median and largest of 25: 657 µs and 1006 µs right after `hsa_init()`; 1.9 µs and 3.9 µs when made 5 ms later or after a queue was created, as on `develop` (1.8 µs). On the old system the first figures were 320 µs and 706 µs.
+- **Signal wait accuracy**: 12 of 12 runs within tolerance on `develop`, with the clock change and with all three; the largest overrun of an active wait was 0.8%, 0.5% and 1.1%.
+- **Sixteen processes started at once on an empty blit cache**, five rounds: every process's copies and fills correct, one entry and no temporary file left each time, and a later process used the entry.
+- **The build ID reader** of the cache key, run under valgrind over the 24 libraries of a HIP process: no error.
 
 Functional checks (`run_checks.sh`), the same on `develop` and on every variant unless said otherwise:
 
 - Copy and fill kernels 81 of 81; signal wait accuracy 17 of 17.
 - NPU tests 52 of 52. `test_discovery` passes with the NPU change (2 of 2) and fails without it, as it should.
 - Blit cache tests pass with the cache change (3 of 3) and fail without it (1 of 3), as they should.
-- rocrtst functional and negative suites: 128 of 130. The two failures are on `develop` too: `VirtMemory_Imported_Handle_Pointer_Info_Test`, which also failed before the reinstall, and `MemoryCopyEngine_Profiling`, which passed before it and now fails on unmodified `develop` every time (the copy engine reports no start time). Whether that comes from the new kernel or from the other program on the GPU has not been established. `Counted_Queue_Multithreaded_Dispatch_Test` failed once, in the NPU variant's run: the timing race described under "Upstream submission".
+- rocrtst functional and negative suites: 128 of 130, with two failures that `develop` has too: `VirtMemory_Imported_Handle_Pointer_Info_Test`, which also failed before the reinstall, and `MemoryCopyEngine_Profiling`, which is new (next paragraph).
 - HIP `Unit_hipMemcpy*` and `Unit_hipMemset*`: 231 passed, 1 failed, 41 skipped, the failure being `Unit_hipMemcpy3DBatchAsync_DuringApiCall_IgnoresSourceWritesAfterReturn` on every build. `fast-start` fails one more, `Unit_hipMemcpyBatchAsync_EntryCount`: that test covers an upstream fix (b130264aa5, #18154) made after the base `fast-start` sits on. The same three changes on current `develop` do not fail it.
+
+**Copy and kernel profiling return zero times after a resume from suspend.** `MemoryCopyEngine_Profiling` passed on the old system and fails on the new one in every run, on unmodified `develop` and on AMD's prebuilt runtime as well. The start and end times of a copy are written by the GPU's firmware, and the runtime discards a time that is older than the GPU clock it read from the kernel when the agent was created. Here the two clocks run at the same rate but 47,473 s apart: the kernel's counts from power-on and the firmware's from the last resume from suspend. `tools/gpuclock.cpp` shows both. The new install suspends when idle (six times since boot); the old one had not suspended in the boots that hold the passing runs. That the test passes again after a reboot and before the first suspend has not been shown yet, and the GPU firmware also changed with the reinstall. Upstream issue ROCm/rocm-systems#16487 reports invalid copy times on gfx1151 test machines with the cause not determined.
+
+**The counted-queue race now shows on unmodified `develop`.** `Counted_Queue_Multithreaded_Dispatch_Test`, run alone 100 times each: 6 failures on `develop`, 19 with the clock change, 8 with the NPU change, 18 with all three. On the old system `develop` passed 185 of 185. This is the race reported as ROCm/rocm-systems#18265; the clock change makes it about three times as likely on both systems, and why is still not established.
 
 ## Reproducing
 
@@ -248,6 +258,8 @@ The helper programs and shims (`tools/` holds the ones not listed earlier in thi
 | `tools/cqtrace.c`, `tools/cqdelay.c` | Shims for the counted-queue test: time its threads, or delay the second one |
 | `tools/hidecomgr.c` | Shim: hides Comgr from the runtime's scan of loaded libraries |
 | `tools/strace_gaps.py` | Slow system calls and gaps in an `strace -f -ttt -T` trace |
+| `tools/gpuclock.cpp` | The firmware's time stamp clock against the kernel's GPU clock, around one copy |
+| `make_test_record.py` | Builds `TEST-RECORD.md` and `test-record.csv` from the raw logs of both systems |
 
 Two things about running tests on this machine:
 
