@@ -59,6 +59,11 @@ pull requests, below the `---`).
    least for the most code and is the one most likely to be questioned; issue 3 asks whether it
    is wanted before anyone reviews it.
 
+## After filing
+
+- `fix-18932-test.md`: AMD's fix for issue #18330 (pull request #18932), how it was built and
+  tested here, and the results.
+
 ## What to expect
 
 - Recent outside contributions to these components took 26 to 68 days and 8 to 28 comments.

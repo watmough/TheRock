@@ -23,6 +23,8 @@ g++ -O2 -std=c++17 -isystem "$SDK/include" "$here/tools/firstwait.cpp" -o "$out/
   -L"$SDK/lib" -lhsa-runtime64 $rpath
 g++ -O2 -std=c++17 -isystem "$SDK/include" "$here/tools/gpuclock.cpp" -o "$out/gpuclock" \
   -L"$SDK/lib" -lhsa-runtime64 $rpath
+g++ -O2 -std=c++17 -isystem "$SDK/include" "$here/tools/profcheck.cpp" -o "$out/profcheck" \
+  -L"$SDK/lib" -lhsa-runtime64 $rpath
 
 # Programs that only load one library, to time what loading it costs.
 gcc -O2 "$here/tools/empty.c" -o "$out/load_none"

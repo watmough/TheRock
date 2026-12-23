@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
 # Builds ROCR and the HIP runtime (CLR) from one variant's source tree into its install prefix.
 #
-#   build_variant.sh NAME [--fresh]        NAME: develop, clock, npu, cache or fast (see env.sh)
+#   build_variant.sh NAME [--fresh|--rocr-only]   NAME: develop, clock, npu, cache, all or fast
+#                                                 (see env.sh), or any tree under $TREES
+#
+# --rocr-only builds ROCR alone, for a change that does not touch the HIP runtime; programs run on
+# such a variant take the HIP runtime from the SDK.
 #
 # The build trees are $BUILD/rocr-NAME and $BUILD/clr-NAME and are kept, so a second run only
 # compiles what changed. --fresh configures them again from nothing.
@@ -19,6 +23,9 @@ if [ ! -f "$BUILD/rocr-$name/build.ninja" ]; then
     -DCMAKE_PREFIX_PATH="$PREFIXES" > "$BUILD/rocr-$name.configure.log" 2>&1
 fi
 ninja -C "$BUILD/rocr-$name" install > "$BUILD/rocr-$name.build.log" 2>&1
+if [ "$fresh" = --rocr-only ]; then
+  echo "$name: $(git -C "$tree" rev-parse --short=10 HEAD) -> $prefix/lib (ROCR only)"; exit 0
+fi
 
 if [ ! -f "$BUILD/clr-$name/build.ninja" ]; then
   gl=()
